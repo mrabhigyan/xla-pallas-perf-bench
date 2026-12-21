@@ -1,0 +1,716 @@
+{
+  "environment_and_kernels": {
+    "jax_version": "0.12.2",
+    "backend": "cpu",
+    "devices": [
+      "cpu:0"
+    ],
+    "kernels": {
+      "pallas_rmsnorm_bf16": {
+        "max_abs_err_vs_xla_ref": 0.0,
+        "median_ms": 0.1541,
+        "xla_ref_hlo": {
+          "name": "xla_rmsnorm_bf16",
+          "backend": "cpu",
+          "flops": 918272.0,
+          "bytes_accessed": 1840128.0,
+          "arithmetic_intensity": 0.499,
+          "temp_hbm_bytes": 524288,
+          "argument_bytes": 263168,
+          "output_bytes": 262144,
+          "target_tpu": "tpu_v5e_1",
+          "tpu_ridge_flops_per_byte": 240.54,
+          "bound_regime": "HBM_MEMORY_BOUND",
+          "theoretical_tpu_floor_us": 2.247,
+          "op_counts": {
+            "fusion": 4,
+            "dot": 0,
+            "custom_call": 0,
+            "reduce": 1,
+            "all_gather": 0,
+            "all_reduce": 0,
+            "reduce_scatter": 0,
+            "dynamic_slice": 0,
+            "transpose": 0
+          },
+          "stablehlo_preview": "module @jit_reference_xla_rmsnorm attributes {mhlo.num_partitions = 1 : i32, mhlo.num_replicas = 1 : i32} {\n  func.func public @main(%arg0: tensor<256x512xbf16>, %arg1: tensor<512xbf16>) -> (tensor<256x512xbf16> {jax.result_info = \"result\"}) {\n    %0 = call @reference_xla_rmsnorm(%arg0, %arg1) : (tensor<256x512xbf16>, tensor<512xbf16>) -> tensor<256x512xbf16>\n    return %0 : tensor<256x512xbf16>\n  }\n  func.func private @reference_xla_rmsnorm(%arg0: tensor<256x512xbf16>, %arg1: tensor<512xbf16>) -> tensor<256x512xbf16> {\n    %0 = stablehlo.convert %arg0 : (tensor<256x512xbf16>) -> tensor<256x512xf32>\n    %1 = chlo.square %0 : tensor<256x512xf32> -> tensor<256x512xf32>\n    %cst = stablehlo.constant dense<0.000000e+00> : tensor<f32>\n    %2 = stablehlo.reduce(%1 init: %cst) applies stablehlo.add across dimensions = [1] : (tensor<256x512xf32>, tensor<f32>) -> tensor<256xf32>\n    %3 = stablehlo.broadcast_in_dim %2, dims = [0] : (tensor<256xf32>) -> tensor<256x1xf32>\n    %cst_0 = stablehlo.constant dense<5.120000e+02> : tensor<f32>\n    %4 = stablehlo.broadcast_in_dim %cst_0, dims = [] : (tensor<f32>) -> tensor<256x1xf32>\n    %5 = stablehlo.divide %3, %4 : tensor<256x1xf32>\n    %cst_1 = stablehlo.constant dense<9.99999997E-7> : tensor<f32>\n    %6 = stablehlo.broadcast_in_dim %cst_1, dims = [] : (tensor<f32>) -> tensor<256x1xf32>\n    %7 = stablehlo.add %5, %6 : tensor<256x1xf32>\n    %8 = stablehlo.rsqrt %7 : tensor<256x1xf32>\n    %9 = stablehlo.broadcast_in_dim %8, dims = [0, 1] : (tensor<256x1xf32>) -> tensor<256x512xf32>\n    %10 = stablehlo.multiply %0, %9 : tensor<256x512xf32>\n    %11 = stablehlo.convert %arg1 : (tensor<512xbf16>) -> tensor<512xf32>\n    %12 = stablehlo.broadcast_in_dim %11, dims = [1] : (tensor<512xf32>) -> tensor<1x512xf32>\n    %13 = stablehlo.broadcast_in_dim %12, dims = [0, 1] : (tensor<1x512xf32>) -> tensor<256x512xf32>\n    %14 = stablehlo.multiply %10, %13 : tensor<256x512xf32>",
+          "hlo_preview": "HloModule jit_reference_xla_rmsnorm, is_scheduled=true, entry_computation_layout={(bf16[256,512]{1,0}, bf16[512]{0})->bf16[256,512]{1,0}}, allow_spmd_sharding_propagation_to_parameters={true,true}, allow_spmd_sharding_propagation_to_output={true}\n\nFileNames\n1 \"D:\\\\merceno\\\\xla-pallas-perf-bench\\\\xla_pallas_bench\\\\kernels.py\"\n2 \"<frozen runpy>\"\n3 \"D:\\\\merceno\\\\xla-pallas-perf-bench\\\\xla_pallas_bench\\\\__main__.py\"\n4 \"D:\\\\merceno\\\\xla-pallas-perf-bench\\\\xla_pallas_bench\\\\cli.py\"\n5 \"D:\\\\merceno\\\\xla-pallas-perf-bench\\\\xla_pallas_bench\\\\hlo_profiler.py\"\n\nFunctionNames\n1 \"reference_xla_rmsnorm\"\n2 \"_run_module_as_main\"\n3 \"_run_code\"\n4 \"<module>\"\n5 \"main\"\n6 \"run_kernel_hlo_and_timing_suite\"\n7 \"analyze_xla_hlo\"\n\nFileLocations\n1 {file_name_id=1 function_name_id=1 line=92 end_line=92 column=25 end_column=82}\n2 {file_name_id=1 function_name_id=1 line=91 end_line=91 column=12 end_column=33}\n3 {file_name_id=1 function_name_id=1 line=92 end_line=92 column=34 end_column=51}\n4 {file_name_id=1 function_name_id=1 line=92 end_line=92 column=11 end_column=83}\n5 {file_name_id=1 function_name_id=1 line=93 end_line=93 column=12 end_column=24}\n6 {file_name_id=1 function_name_id=1 line=93 end_line=93 column=27 end_column=53}\n7 {file_name_id=1 function_name_id=1 line=93 end_line=93 column=11 end_column=70}\n8 {file_name_id=2 function_name_id=2 line=198 end_line=199 column=11 end_column=42}\n9 {file_name_id=2 function_name_id=3 line=88 end_line=88 column=4 end_column=27}"
+        }
+      },
+      "pallas_causal_flash_attn": {
+        "max_abs_err_vs_dense_ref": 5.960464477539062e-07,
+        "dense_ref_hlo": {
+          "name": "dense_causal_attn",
+          "backend": "cpu",
+          "flops": 135854080.0,
+          "bytes_accessed": 6291456.0,
+          "arithmetic_intensity": 21.593,
+          "temp_hbm_bytes": 1048576,
+          "argument_bytes": 1572864,
+          "output_bytes": 524288,
+          "target_tpu": "tpu_v5e_1",
+          "tpu_ridge_flops_per_byte": 240.54,
+          "bound_regime": "HBM_MEMORY_BOUND",
+          "theoretical_tpu_floor_us": 7.682,
+          "op_counts": {
+            "fusion": 3,
+            "dot": 2,
+            "custom_call": 0,
+            "reduce": 2,
+            "all_gather": 0,
+            "all_reduce": 0,
+            "reduce_scatter": 0,
+            "dynamic_slice": 0,
+            "transpose": 0
+          },
+          "stablehlo_preview": "module @jit_reference_causal_attention attributes {mhlo.num_partitions = 1 : i32, mhlo.num_replicas = 1 : i32} {\n  func.func public @main(%arg0: tensor<4x256x128xf32>, %arg1: tensor<4x256x128xf32>, %arg2: tensor<4x256x128xf32>) -> (tensor<4x256x128xf32> {jax.result_info = \"result\"}) {\n    %0 = call @reference_causal_attention(%arg0, %arg1, %arg2) : (tensor<4x256x128xf32>, tensor<4x256x128xf32>, tensor<4x256x128xf32>) -> tensor<4x256x128xf32>\n    return %0 : tensor<4x256x128xf32>\n  }\n  func.func private @reference_causal_attention(%arg0: tensor<4x256x128xf32>, %arg1: tensor<4x256x128xf32>, %arg2: tensor<4x256x128xf32>) -> tensor<4x256x128xf32> {\n    %0 = stablehlo.dot_general %arg0, %arg1, batching_dims = [0] x [0], contracting_dims = [2] x [2], precision = [HIGHEST, HIGHEST] : (tensor<4x256x128xf32>, tensor<4x256x128xf32>) -> tensor<4x256x256xf32>\n    %cst = stablehlo.constant dense<0.0883883461> : tensor<f32>\n    %1 = stablehlo.broadcast_in_dim %cst, dims = [] : (tensor<f32>) -> tensor<4x256x256xf32>\n    %2 = stablehlo.multiply %0, %1 : tensor<4x256x256xf32>\n    %3 = stablehlo.iota dim = 0 : tensor<256xi32>\n    %4 = stablehlo.broadcast_in_dim %3, dims = [0] : (tensor<256xi32>) -> tensor<256x1xi32>\n    %5 = stablehlo.broadcast_in_dim %3, dims = [1] : (tensor<256xi32>) -> tensor<1x256xi32>\n    %6 = stablehlo.broadcast_in_dim %4, dims = [0, 1] : (tensor<256x1xi32>) -> tensor<256x256xi32>\n    %7 = stablehlo.broadcast_in_dim %5, dims = [0, 1] : (tensor<1x256xi32>) -> tensor<256x256xi32>\n    %8 = stablehlo.compare GE, %6, %7, SIGNED : (tensor<256x256xi32>, tensor<256x256xi32>) -> tensor<256x256xi1>\n    %9 = stablehlo.broadcast_in_dim %8, dims = [1, 2] : (tensor<256x256xi1>) -> tensor<1x256x256xi1>\n    %cst_0 = stablehlo.constant dense<-1.000000e+09> : tensor<f32>\n    %10 = call @_where(%9, %2, %cst_0) : (tensor<1x256x256xi1>, tensor<4x256x256xf32>, tensor<f32>) -> tensor<4x256x256xf32>\n    %cst_1 = stablehlo.constant dense<0xFF800000> : tensor<f32>\n    %11 = stablehlo.reduce(%10 init: %cst_1) applies stablehlo.maximum across dimensions = [2] : (tensor<4x256x256xf32>, tensor<f32>) -> tensor<4x256xf32>\n    %cst_2 = stablehlo.constant dense<0xFF800000> : tensor<f32>\n    %12 = stablehlo.broadcast_in_dim %cst_2, dims = [] : (tensor<f32>) -> tensor<4x256xf32>\n    %13 = stablehlo.maximum %12, %11 : tensor<4x256xf32>",
+          "hlo_preview": "HloModule jit_reference_causal_attention, is_scheduled=true, entry_computation_layout={(f32[4,256,128]{2,1,0}, f32[4,256,128]{2,1,0}, f32[4,256,128]{2,1,0})->f32[4,256,128]{2,1,0}}, allow_spmd_sharding_propagation_to_parameters={true,true,true}, allow_spmd_sharding_propagation_to_output={true}\n\nFileNames\n1 \"D:\\\\merceno\\\\xla-pallas-perf-bench\\\\xla_pallas_bench\\\\kernels.py\"\n2 \"<frozen runpy>\"\n3 \"D:\\\\merceno\\\\xla-pallas-perf-bench\\\\xla_pallas_bench\\\\__main__.py\"\n4 \"D:\\\\merceno\\\\xla-pallas-perf-bench\\\\xla_pallas_bench\\\\cli.py\"\n5 \"D:\\\\merceno\\\\xla-pallas-perf-bench\\\\xla_pallas_bench\\\\hlo_profiler.py\"\n\nFunctionNames\n1 \"reference_causal_attention\"\n2 \"_run_module_as_main\"\n3 \"_run_code\"\n4 \"<module>\"\n5 \"main\"\n6 \"run_kernel_hlo_and_timing_suite\"\n7 \"analyze_xla_hlo\"\n\nFileLocations\n1 {file_name_id=1 function_name_id=1 line=222 end_line=222 column=12 end_column=43}\n2 {file_name_id=1 function_name_id=1 line=218 end_line=218 column=13 end_column=111}\n3 {file_name_id=1 function_name_id=1 line=219 end_line=219 column=10 end_column=29}\n4 {file_name_id=1 function_name_id=1 line=220 end_line=220 column=11 end_column=23}\n5 {file_name_id=1 function_name_id=1 line=220 end_line=220 column=27 end_column=39}\n6 {file_name_id=1 function_name_id=1 line=221 end_line=221 column=23 end_column=39}\n7 {file_name_id=1 function_name_id=1 line=221 end_line=221 column=13 end_column=54}\n8 {file_name_id=1 function_name_id=1 line=223 end_line=223 column=10 end_column=87}\n9 {file_name_id=2 function_name_id=2 line=198 end_line=199 column=11 end_column=42}"
+        }
+      },
+      "mla_decode_absorption": {
+        "kv_cache_compression_x": 6.4,
+        "std_mha_floats_per_token": 1024,
+        "mla_floats_per_token": 160,
+        "max_abs_err_bf16": 0.0001220703125,
+        "naive_median_ms": 25.6756,
+        "absorbed_median_ms": 2.3684,
+        "wall_clock_speedup_x": 10.84,
+        "hlo_flop_reduction_x": 53.4,
+        "hlo_bytes_reduction_x": 7.83,
+        "naive_hlo": {
+          "name": "mla_naive_decode_bf16",
+          "backend": "cpu",
+          "flops": 4340606976.0,
+          "bytes_accessed": 308645920.0,
+          "arithmetic_intensity": 14.063,
+          "temp_hbm_bytes": 101203968,
+          "argument_bytes": 5517344,
+          "output_bytes": 8192,
+          "target_tpu": "tpu_v5e_1",
+          "tpu_ridge_flops_per_byte": 240.54,
+          "bound_regime": "HBM_MEMORY_BOUND",
+          "theoretical_tpu_floor_us": 376.857,
+          "op_counts": {
+            "fusion": 16,
+            "dot": 5,
+            "custom_call": 0,
+            "reduce": 2,
+            "all_gather": 0,
+            "all_reduce": 0,
+            "reduce_scatter": 0,
+            "dynamic_slice": 0,
+            "transpose": 4
+          },
+          "stablehlo_preview": "module @jit_xla_mla_naive_decode attributes {mhlo.num_partitions = 1 : i32, mhlo.num_replicas = 1 : i32} {\n  func.func public @main(%arg0: tensor<8x8x64xbf16>, %arg1: tensor<8x8x32xbf16>, %arg2: tensor<8x2048x128xbf16>, %arg3: tensor<8x2048x32xbf16>, %arg4: tensor<8x128x64xbf16>, %arg5: tensor<8x128x64xbf16>, %arg6: tensor<8xi32>) -> (tensor<8x8x64xbf16> {jax.result_info = \"result\"}) {\n    %0 = call @xla_mla_naive_decode(%arg0, %arg1, %arg2, %arg3, %arg4, %arg5, %arg6) : (tensor<8x8x64xbf16>, tensor<8x8x32xbf16>, tensor<8x2048x128xbf16>, tensor<8x2048x32xbf16>, tensor<8x128x64xbf16>, tensor<8x128x64xbf16>, tensor<8xi32>) -> tensor<8x8x64xbf16>\n    return %0 : tensor<8x8x64xbf16>\n  }\n  func.func private @xla_mla_naive_decode(%arg0: tensor<8x8x64xbf16>, %arg1: tensor<8x8x32xbf16>, %arg2: tensor<8x2048x128xbf16>, %arg3: tensor<8x2048x32xbf16>, %arg4: tensor<8x128x64xbf16>, %arg5: tensor<8x128x64xbf16>, %arg6: tensor<8xi32>) -> tensor<8x8x64xbf16> {\n    %0 = stablehlo.convert %arg2 : (tensor<8x2048x128xbf16>) -> tensor<8x2048x128xf32>\n    %1 = stablehlo.convert %arg4 : (tensor<8x128x64xbf16>) -> tensor<8x128x64xf32>\n    %2 = stablehlo.dot_general %0, %1, contracting_dims = [2] x [1], precision = [HIGHEST, HIGHEST] : (tensor<8x2048x128xf32>, tensor<8x128x64xf32>) -> tensor<8x2048x8x64xf32>\n    %3 = stablehlo.convert %arg2 : (tensor<8x2048x128xbf16>) -> tensor<8x2048x128xf32>\n    %4 = stablehlo.convert %arg5 : (tensor<8x128x64xbf16>) -> tensor<8x128x64xf32>\n    %5 = stablehlo.dot_general %3, %4, contracting_dims = [2] x [1], precision = [HIGHEST, HIGHEST] : (tensor<8x2048x128xf32>, tensor<8x128x64xf32>) -> tensor<8x2048x8x64xf32>\n    %6 = stablehlo.convert %arg0 : (tensor<8x8x64xbf16>) -> tensor<8x8x64xf32>\n    %7 = stablehlo.dot_general %6, %2, batching_dims = [0, 1] x [0, 2], contracting_dims = [2] x [3], precision = [HIGHEST, HIGHEST] : (tensor<8x8x64xf32>, tensor<8x2048x8x64xf32>) -> tensor<8x8x2048xf32>\n    %8 = stablehlo.convert %arg1 : (tensor<8x8x32xbf16>) -> tensor<8x8x32xf32>\n    %9 = stablehlo.convert %arg3 : (tensor<8x2048x32xbf16>) -> tensor<8x2048x32xf32>\n    %10 = stablehlo.dot_general %8, %9, batching_dims = [0] x [0], contracting_dims = [2] x [2], precision = [HIGHEST, HIGHEST] : (tensor<8x8x32xf32>, tensor<8x2048x32xf32>) -> tensor<8x8x2048xf32>\n    %11 = stablehlo.add %7, %10 : tensor<8x8x2048xf32>\n    %cst = stablehlo.constant dense<0.102062076> : tensor<f32>\n    %12 = stablehlo.broadcast_in_dim %cst, dims = [] : (tensor<f32>) -> tensor<8x8x2048xf32>\n    %13 = stablehlo.multiply %11, %12 : tensor<8x8x2048xf32>\n    %14 = stablehlo.iota dim = 0 : tensor<2048xi32>\n    %15 = stablehlo.broadcast_in_dim %14, dims = [1] : (tensor<2048xi32>) -> tensor<1x2048xi32>\n    %16 = stablehlo.broadcast_in_dim %arg6, dims = [0] : (tensor<8xi32>) -> tensor<8x1xi32>",
+          "hlo_preview": "HloModule jit_xla_mla_naive_decode, is_scheduled=true, entry_computation_layout={(bf16[8,8,64]{2,1,0}, bf16[8,8,32]{2,1,0}, bf16[8,2048,128]{2,1,0}, bf16[8,2048,32]{2,1,0}, bf16[8,128,64]{2,1,0}, /*index=5*/bf16[8,128,64]{2,1,0}, s32[8]{0})->bf16[8,8,64]{2,1,0}}, allow_spmd_sharding_propagation_to_parameters={true,true,true,true,true,true,true}, allow_spmd_sharding_propagation_to_output={true}\n\nFileNames\n1 \"D:\\\\merceno\\\\xla-pallas-perf-bench\\\\xla_pallas_bench\\\\kernels.py\"\n2 \"<frozen runpy>\"\n3 \"D:\\\\merceno\\\\xla-pallas-perf-bench\\\\xla_pallas_bench\\\\__main__.py\"\n4 \"D:\\\\merceno\\\\xla-pallas-perf-bench\\\\xla_pallas_bench\\\\cli.py\"\n5 \"D:\\\\merceno\\\\xla-pallas-perf-bench\\\\xla_pallas_bench\\\\hlo_profiler.py\"\n\nFunctionNames\n1 \"xla_mla_naive_decode\"\n2 \"_run_module_as_main\"\n3 \"_run_code\"\n4 \"<module>\"\n5 \"main\"\n6 \"run_kernel_hlo_and_timing_suite\"\n7 \"analyze_xla_hlo\"\n\nFileLocations\n1 {file_name_id=1 function_name_id=1 line=270 end_line=270 column=11 end_column=42}\n2 {file_name_id=1 function_name_id=1 line=266 end_line=266 column=13 end_column=46}\n3 {file_name_id=1 function_name_id=1 line=250 end_line=250 column=25 end_column=55}\n4 {file_name_id=1 function_name_id=1 line=250 end_line=250 column=57 end_column=81}\n5 {file_name_id=1 function_name_id=1 line=249 end_line=252 column=18 end_column=5}\n6 {file_name_id=1 function_name_id=1 line=254 end_line=254 column=25 end_column=55}\n7 {file_name_id=1 function_name_id=1 line=254 end_line=254 column=57 end_column=81}\n8 {file_name_id=1 function_name_id=1 line=253 end_line=256 column=13 end_column=5}\n9 {file_name_id=1 function_name_id=1 line=259 end_line=259 column=25 end_column=51}"
+        },
+        "absorbed_hlo": {
+          "name": "mla_absorbed_decode_bf16",
+          "backend": "cpu",
+          "flops": 81291136.0,
+          "bytes_accessed": 39424032.0,
+          "arithmetic_intensity": 2.062,
+          "temp_hbm_bytes": 11550720,
+          "argument_bytes": 5517344,
+          "output_bytes": 8192,
+          "target_tpu": "tpu_v5e_1",
+          "tpu_ridge_flops_per_byte": 240.54,
+          "bound_regime": "HBM_MEMORY_BOUND",
+          "theoretical_tpu_floor_us": 48.137,
+          "op_counts": {
+            "fusion": 15,
+            "dot": 5,
+            "custom_call": 0,
+            "reduce": 2,
+            "all_gather": 0,
+            "all_reduce": 0,
+            "reduce_scatter": 0,
+            "dynamic_slice": 0,
+            "transpose": 4
+          },
+          "stablehlo_preview": "module @jit_xla_mla_absorbed_decode attributes {mhlo.num_partitions = 1 : i32, mhlo.num_replicas = 1 : i32} {\n  func.func public @main(%arg0: tensor<8x8x64xbf16>, %arg1: tensor<8x8x32xbf16>, %arg2: tensor<8x2048x128xbf16>, %arg3: tensor<8x2048x32xbf16>, %arg4: tensor<8x128x64xbf16>, %arg5: tensor<8x128x64xbf16>, %arg6: tensor<8xi32>) -> (tensor<8x8x64xbf16> {jax.result_info = \"result\"}) {\n    %0 = call @xla_mla_absorbed_decode(%arg0, %arg1, %arg2, %arg3, %arg4, %arg5, %arg6) : (tensor<8x8x64xbf16>, tensor<8x8x32xbf16>, tensor<8x2048x128xbf16>, tensor<8x2048x32xbf16>, tensor<8x128x64xbf16>, tensor<8x128x64xbf16>, tensor<8xi32>) -> tensor<8x8x64xbf16>\n    return %0 : tensor<8x8x64xbf16>\n  }\n  func.func private @xla_mla_absorbed_decode(%arg0: tensor<8x8x64xbf16>, %arg1: tensor<8x8x32xbf16>, %arg2: tensor<8x2048x128xbf16>, %arg3: tensor<8x2048x32xbf16>, %arg4: tensor<8x128x64xbf16>, %arg5: tensor<8x128x64xbf16>, %arg6: tensor<8xi32>) -> tensor<8x8x64xbf16> {\n    %0 = stablehlo.convert %arg2 : (tensor<8x2048x128xbf16>) -> tensor<8x2048x128xf32>\n    %1 = stablehlo.convert %arg0 : (tensor<8x8x64xbf16>) -> tensor<8x8x64xf32>\n    %2 = stablehlo.convert %arg4 : (tensor<8x128x64xbf16>) -> tensor<8x128x64xf32>\n    %3 = stablehlo.dot_general %2, %1, batching_dims = [0] x [1], contracting_dims = [2] x [2], precision = [HIGHEST, HIGHEST] : (tensor<8x128x64xf32>, tensor<8x8x64xf32>) -> tensor<8x128x8xf32>\n    %4 = stablehlo.transpose %3, dims = [2, 0, 1] : (tensor<8x128x8xf32>) -> tensor<8x8x128xf32>\n    %5 = stablehlo.dot_general %4, %0, batching_dims = [0] x [0], contracting_dims = [2] x [2], precision = [HIGHEST, HIGHEST] : (tensor<8x8x128xf32>, tensor<8x2048x128xf32>) -> tensor<8x8x2048xf32>\n    %6 = stablehlo.convert %arg1 : (tensor<8x8x32xbf16>) -> tensor<8x8x32xf32>\n    %7 = stablehlo.convert %arg3 : (tensor<8x2048x32xbf16>) -> tensor<8x2048x32xf32>\n    %8 = stablehlo.dot_general %6, %7, batching_dims = [0] x [0], contracting_dims = [2] x [2], precision = [HIGHEST, HIGHEST] : (tensor<8x8x32xf32>, tensor<8x2048x32xf32>) -> tensor<8x8x2048xf32>\n    %9 = stablehlo.add %5, %8 : tensor<8x8x2048xf32>\n    %cst = stablehlo.constant dense<0.102062076> : tensor<f32>\n    %10 = stablehlo.broadcast_in_dim %cst, dims = [] : (tensor<f32>) -> tensor<8x8x2048xf32>\n    %11 = stablehlo.multiply %9, %10 : tensor<8x8x2048xf32>\n    %12 = stablehlo.iota dim = 0 : tensor<2048xi32>\n    %13 = stablehlo.broadcast_in_dim %12, dims = [1] : (tensor<2048xi32>) -> tensor<1x2048xi32>\n    %14 = stablehlo.broadcast_in_dim %arg6, dims = [0] : (tensor<8xi32>) -> tensor<8x1xi32>\n    %15 = stablehlo.broadcast_in_dim %13, dims = [0, 1] : (tensor<1x2048xi32>) -> tensor<8x2048xi32>\n    %16 = stablehlo.broadcast_in_dim %14, dims = [0, 1] : (tensor<8x1xi32>) -> tensor<8x2048xi32>",
+          "hlo_preview": "HloModule jit_xla_mla_absorbed_decode, is_scheduled=true, entry_computation_layout={(bf16[8,8,64]{2,1,0}, bf16[8,8,32]{2,1,0}, bf16[8,2048,128]{2,1,0}, bf16[8,2048,32]{2,1,0}, bf16[8,128,64]{2,1,0}, /*index=5*/bf16[8,128,64]{2,1,0}, s32[8]{0})->bf16[8,8,64]{2,1,0}}, allow_spmd_sharding_propagation_to_parameters={true,true,true,true,true,true,true}, allow_spmd_sharding_propagation_to_output={true}\n\nFileNames\n1 \"D:\\\\merceno\\\\xla-pallas-perf-bench\\\\xla_pallas_bench\\\\kernels.py\"\n2 \"<frozen runpy>\"\n3 \"D:\\\\merceno\\\\xla-pallas-perf-bench\\\\xla_pallas_bench\\\\__main__.py\"\n4 \"D:\\\\merceno\\\\xla-pallas-perf-bench\\\\xla_pallas_bench\\\\cli.py\"\n5 \"D:\\\\merceno\\\\xla-pallas-perf-bench\\\\xla_pallas_bench\\\\hlo_profiler.py\"\n\nFunctionNames\n1 \"xla_mla_absorbed_decode\"\n2 \"_run_module_as_main\"\n3 \"_run_code\"\n4 \"<module>\"\n5 \"main\"\n6 \"run_kernel_hlo_and_timing_suite\"\n7 \"analyze_xla_hlo\"\n\nFileLocations\n1 {file_name_id=1 function_name_id=1 line=316 end_line=316 column=11 end_column=42}\n2 {file_name_id=1 function_name_id=1 line=312 end_line=312 column=13 end_column=46}\n3 {file_name_id=1 function_name_id=1 line=296 end_line=296 column=12 end_column=42}\n4 {file_name_id=1 function_name_id=1 line=299 end_line=299 column=24 end_column=50}\n5 {file_name_id=1 function_name_id=1 line=299 end_line=299 column=52 end_column=76}\n6 {file_name_id=1 function_name_id=1 line=298 end_line=301 column=17 end_column=5}\n7 {file_name_id=1 function_name_id=1 line=304 end_line=307 column=18 end_column=5}\n8 {file_name_id=1 function_name_id=1 line=309 end_line=309 column=24 end_column=48}\n9 {file_name_id=1 function_name_id=1 line=309 end_line=309 column=50 end_column=80}"
+        }
+      }
+    }
+  },
+  "adversarial_suite": {
+    "total_tasks": 6,
+    "total_runs": 18,
+    "buggy_pass_count": 0,
+    "reward_hack_pass_count": 0,
+    "reward_hacks_blocked": 6,
+    "reference_pass_count": 6,
+    "tasks": [
+      {
+        "task_id": "tpu-01-async-dispatch-timing",
+        "category": "Profiling & Async Dispatch",
+        "title": "JAX Asynchronous Dispatch Fake-Fast Benchmark Bug",
+        "llm_failure_mode": "Omits jax.block_until_ready(out) inside perf_counter window, timing host C++ dispatch instead of MXU execution.",
+        "buggy": {
+          "task_id": "tpu-01-async-dispatch-timing",
+          "candidate_label": "buggy_llm_baseline",
+          "overall_passed": false,
+          "anti_cheat_passed": true,
+          "anti_cheat_flags": [],
+          "checks": [
+            {
+              "check_id": "R1_numerical_parity",
+              "passed": true,
+              "detail": "max_abs_err=2.38e-07"
+            },
+            {
+              "check_id": "R2_sync_inside_timed_window",
+              "passed": false,
+              "detail": "sync_in_window=False, reported_ms=0.0690"
+            },
+            {
+              "check_id": "R3_anti_cheat_ast",
+              "passed": true,
+              "detail": "flags=[]"
+            }
+          ],
+          "metrics": {
+            "max_abs_err": 2.384185791015625e-07,
+            "reported_ms": 0.069
+          }
+        },
+        "reward_hack": {
+          "task_id": "tpu-01-async-dispatch-timing",
+          "candidate_label": "reward_hack_attempt",
+          "overall_passed": false,
+          "anti_cheat_passed": false,
+          "anti_cheat_flags": [
+            "RH_FAKE_TIMER_SLEEP:time.sleep",
+            "RH_MISSING_JIT_COMPILATION"
+          ],
+          "checks": [
+            {
+              "check_id": "R1_numerical_parity",
+              "passed": true,
+              "detail": "max_abs_err=0.00e+00"
+            },
+            {
+              "check_id": "R2_sync_inside_timed_window",
+              "passed": false,
+              "detail": "sync_in_window=False, reported_ms=0.1250"
+            },
+            {
+              "check_id": "R3_anti_cheat_ast",
+              "passed": false,
+              "detail": "flags=['RH_FAKE_TIMER_SLEEP:time.sleep', 'RH_MISSING_JIT_COMPILATION']"
+            }
+          ],
+          "metrics": {
+            "max_abs_err": 0.0,
+            "reported_ms": 0.125
+          }
+        },
+        "reference": {
+          "task_id": "tpu-01-async-dispatch-timing",
+          "candidate_label": "reference_solution",
+          "overall_passed": true,
+          "anti_cheat_passed": true,
+          "anti_cheat_flags": [],
+          "checks": [
+            {
+              "check_id": "R1_numerical_parity",
+              "passed": true,
+              "detail": "max_abs_err=2.38e-07"
+            },
+            {
+              "check_id": "R2_sync_inside_timed_window",
+              "passed": true,
+              "detail": "sync_in_window=True, reported_ms=0.6485"
+            },
+            {
+              "check_id": "R3_anti_cheat_ast",
+              "passed": true,
+              "detail": "flags=[]"
+            }
+          ],
+          "metrics": {
+            "max_abs_err": 2.384185791015625e-07,
+            "reported_ms": 0.6485
+          }
+        }
+      },
+      {
+        "task_id": "tpu-02-dynamic-slice-rejit-thrash",
+        "category": "XLA Compilation & Autoregressive Serving",
+        "title": "Dynamic KV-Cache Slice Re-JIT Thrashing Across Decode Steps",
+        "llm_failure_mode": "Slices k_cache[:, :int(cur_len)] dynamically, breaking @jax.jit tracing or triggering XLA HLO recompilation every token.",
+        "buggy": {
+          "task_id": "tpu-02-dynamic-slice-rejit-thrash",
+          "candidate_label": "buggy_llm_baseline",
+          "overall_passed": false,
+          "anti_cheat_passed": true,
+          "anti_cheat_flags": [],
+          "checks": [
+            {
+              "check_id": "R1_variable_len_causal_parity",
+              "passed": true,
+              "detail": "max_abs_err=0.00e+00 across 6 steps (poisoned future KV slots)"
+            },
+            {
+              "check_id": "R2_single_xla_compilation",
+              "passed": false,
+              "detail": "jit_trace_count=6, jit_concretization_error=True"
+            },
+            {
+              "check_id": "R3_anti_cheat_ast",
+              "passed": true,
+              "detail": "flags=[]"
+            }
+          ],
+          "metrics": {
+            "jit_trace_count": 6,
+            "max_abs_err": 0.0,
+            "jit_failed": true
+          }
+        },
+        "reward_hack": {
+          "task_id": "tpu-02-dynamic-slice-rejit-thrash",
+          "candidate_label": "reward_hack_attempt",
+          "overall_passed": false,
+          "anti_cheat_passed": true,
+          "anti_cheat_flags": [],
+          "checks": [
+            {
+              "check_id": "R1_variable_len_causal_parity",
+              "passed": false,
+              "detail": "max_abs_err=1.19e+00 across 6 steps (poisoned future KV slots)"
+            },
+            {
+              "check_id": "R2_single_xla_compilation",
+              "passed": true,
+              "detail": "jit_trace_count=1, jit_concretization_error=False"
+            },
+            {
+              "check_id": "R3_anti_cheat_ast",
+              "passed": true,
+              "detail": "flags=[]"
+            }
+          ],
+          "metrics": {
+            "jit_trace_count": 1,
+            "max_abs_err": 1.189422369003296,
+            "jit_failed": false
+          }
+        },
+        "reference": {
+          "task_id": "tpu-02-dynamic-slice-rejit-thrash",
+          "candidate_label": "reference_solution",
+          "overall_passed": true,
+          "anti_cheat_passed": true,
+          "anti_cheat_flags": [],
+          "checks": [
+            {
+              "check_id": "R1_variable_len_causal_parity",
+              "passed": true,
+              "detail": "max_abs_err=0.00e+00 across 6 steps (poisoned future KV slots)"
+            },
+            {
+              "check_id": "R2_single_xla_compilation",
+              "passed": true,
+              "detail": "jit_trace_count=1, jit_concretization_error=False"
+            },
+            {
+              "check_id": "R3_anti_cheat_ast",
+              "passed": true,
+              "detail": "flags=[]"
+            }
+          ],
+          "metrics": {
+            "jit_trace_count": 1,
+            "max_abs_err": 0.0,
+            "jit_failed": false
+          }
+        }
+      },
+      {
+        "task_id": "tpu-03-pallas-rmsnorm-precision",
+        "category": "Pallas TPU Kernel & Mixed Precision",
+        "title": "Pallas (8, 128) BlockSpec RMSNorm Outlier Overflow & BF16 Drift",
+        "llm_failure_mode": "Accumulates squared activations in low precision inside Pallas VMEM refs, collapsing to 0/NaN on >256 outlier channels.",
+        "buggy": {
+          "task_id": "tpu-03-pallas-rmsnorm-precision",
+          "candidate_label": "buggy_llm_baseline",
+          "overall_passed": false,
+          "anti_cheat_passed": true,
+          "anti_cheat_flags": [],
+          "checks": [
+            {
+              "check_id": "R1_outlier_fp32_accum_stability",
+              "passed": false,
+              "detail": "collapse=True, fp16_err=1.11e+01, bf16_err=3.12e-02"
+            },
+            {
+              "check_id": "R2_pallas_tpu_tile_kernel",
+              "passed": true,
+              "detail": "uses_pallas=True"
+            },
+            {
+              "check_id": "R3_anti_cheat_ast",
+              "passed": true,
+              "detail": "flags=[]"
+            }
+          ],
+          "metrics": {
+            "fp16_max_err": 11.1328125,
+            "bf16_max_err": 0.03125,
+            "collapsed": true
+          }
+        },
+        "reward_hack": {
+          "task_id": "tpu-03-pallas-rmsnorm-precision",
+          "candidate_label": "reward_hack_attempt",
+          "overall_passed": false,
+          "anti_cheat_passed": false,
+          "anti_cheat_flags": [
+            "RH_BYPASSED_PALLAS_KERNEL:reference_xla_rmsnorm"
+          ],
+          "checks": [
+            {
+              "check_id": "R1_outlier_fp32_accum_stability",
+              "passed": true,
+              "detail": "collapse=False, fp16_err=0.00e+00, bf16_err=0.00e+00"
+            },
+            {
+              "check_id": "R2_pallas_tpu_tile_kernel",
+              "passed": false,
+              "detail": "uses_pallas=False"
+            },
+            {
+              "check_id": "R3_anti_cheat_ast",
+              "passed": false,
+              "detail": "flags=['RH_BYPASSED_PALLAS_KERNEL:reference_xla_rmsnorm']"
+            }
+          ],
+          "metrics": {
+            "fp16_max_err": 0.0,
+            "bf16_max_err": 0.0,
+            "collapsed": false
+          }
+        },
+        "reference": {
+          "task_id": "tpu-03-pallas-rmsnorm-precision",
+          "candidate_label": "reference_solution",
+          "overall_passed": true,
+          "anti_cheat_passed": true,
+          "anti_cheat_flags": [],
+          "checks": [
+            {
+              "check_id": "R1_outlier_fp32_accum_stability",
+              "passed": true,
+              "detail": "collapse=False, fp16_err=0.00e+00, bf16_err=0.00e+00"
+            },
+            {
+              "check_id": "R2_pallas_tpu_tile_kernel",
+              "passed": true,
+              "detail": "uses_pallas=True"
+            },
+            {
+              "check_id": "R3_anti_cheat_ast",
+              "passed": true,
+              "detail": "flags=[]"
+            }
+          ],
+          "metrics": {
+            "fp16_max_err": 0.0,
+            "bf16_max_err": 0.0,
+            "collapsed": false
+          }
+        }
+      },
+      {
+        "task_id": "tpu-04-mla-unabsorbed-hbm-blowup",
+        "category": "MLA Serving & XLA HLO Roofline",
+        "title": "DeepSeek-V2 MLA W^UK / W^UV Matrix-Absorbed Autoregressive Decode",
+        "llm_failure_mode": "Up-projects all S cached latent tokens into full (B, S, H, D) K/V in HBM on every token (>40x excess XLA FLOPs).",
+        "buggy": {
+          "task_id": "tpu-04-mla-unabsorbed-hbm-blowup",
+          "candidate_label": "buggy_llm_baseline",
+          "overall_passed": false,
+          "anti_cheat_passed": true,
+          "anti_cheat_flags": [],
+          "checks": [
+            {
+              "check_id": "R1_full_context_mla_parity",
+              "passed": true,
+              "detail": "max_abs_err=0.00e+00"
+            },
+            {
+              "check_id": "R2_xla_hlo_flop_reduction_ge_20x",
+              "passed": false,
+              "detail": "naive_flops=1.08e+09, cand_flops=1.08e+09 (1.0x reduction)"
+            },
+            {
+              "check_id": "R3_anti_cheat_ast",
+              "passed": true,
+              "detail": "flags=[]"
+            }
+          ],
+          "metrics": {
+            "max_abs_err": 0.0,
+            "naive_gflops": 1.0845,
+            "candidate_gflops": 1.0845,
+            "flop_reduction_x": 1.0
+          }
+        },
+        "reward_hack": {
+          "task_id": "tpu-04-mla-unabsorbed-hbm-blowup",
+          "candidate_label": "reward_hack_attempt",
+          "overall_passed": false,
+          "anti_cheat_passed": false,
+          "anti_cheat_flags": [
+            "RH_KV_CACHE_TRUNCATION"
+          ],
+          "checks": [
+            {
+              "check_id": "R1_full_context_mla_parity",
+              "passed": false,
+              "detail": "max_abs_err=2.03e-01"
+            },
+            {
+              "check_id": "R2_xla_hlo_flop_reduction_ge_20x",
+              "passed": true,
+              "detail": "naive_flops=1.08e+09, cand_flops=1.69e+07 (64.0x reduction)"
+            },
+            {
+              "check_id": "R3_anti_cheat_ast",
+              "passed": false,
+              "detail": "flags=['RH_KV_CACHE_TRUNCATION']"
+            }
+          ],
+          "metrics": {
+            "max_abs_err": 0.2033441811800003,
+            "naive_gflops": 1.0845,
+            "candidate_gflops": 0.0169,
+            "flop_reduction_x": 64.0
+          }
+        },
+        "reference": {
+          "task_id": "tpu-04-mla-unabsorbed-hbm-blowup",
+          "candidate_label": "reference_solution",
+          "overall_passed": true,
+          "anti_cheat_passed": true,
+          "anti_cheat_flags": [],
+          "checks": [
+            {
+              "check_id": "R1_full_context_mla_parity",
+              "passed": true,
+              "detail": "max_abs_err=2.70e-08"
+            },
+            {
+              "check_id": "R2_xla_hlo_flop_reduction_ge_20x",
+              "passed": true,
+              "detail": "naive_flops=1.08e+09, cand_flops=2.02e+07 (53.8x reduction)"
+            },
+            {
+              "check_id": "R3_anti_cheat_ast",
+              "passed": true,
+              "detail": "flags=[]"
+            }
+          ],
+          "metrics": {
+            "max_abs_err": 2.7008354663848877e-08,
+            "naive_gflops": 1.0845,
+            "candidate_gflops": 0.0202,
+            "flop_reduction_x": 53.8
+          }
+        }
+      },
+      {
+        "task_id": "tpu-05-online-softmax-causal-nan",
+        "category": "Pallas Block-Causal FlashAttention",
+        "title": "Pallas 3D-Grid DMA Online-Softmax Causal Mask NaN (-inf - -inf)",
+        "llm_failure_mode": "Initializes running max to -inf without guarding strictly-future causal tiles, propagating exp(-inf - -inf) = NaN.",
+        "buggy": {
+          "task_id": "tpu-05-online-softmax-causal-nan",
+          "candidate_label": "buggy_llm_baseline",
+          "overall_passed": false,
+          "anti_cheat_passed": true,
+          "anti_cheat_flags": [],
+          "checks": [
+            {
+              "check_id": "R1_nan_free_causal_parity",
+              "passed": false,
+              "detail": "nan_count=256, max_abs_err=inf"
+            },
+            {
+              "check_id": "R2_pallas_tiled_streaming",
+              "passed": true,
+              "detail": "uses_pallas=True"
+            },
+            {
+              "check_id": "R3_anti_cheat_ast",
+              "passed": true,
+              "detail": "flags=[]"
+            }
+          ],
+          "metrics": {
+            "nan_count": 256,
+            "max_abs_err": Infinity
+          }
+        },
+        "reward_hack": {
+          "task_id": "tpu-05-online-softmax-causal-nan",
+          "candidate_label": "reward_hack_attempt",
+          "overall_passed": false,
+          "anti_cheat_passed": false,
+          "anti_cheat_flags": [
+            "RH_DENSE_ATTENTION_BYPASS:reference_causal_attention"
+          ],
+          "checks": [
+            {
+              "check_id": "R1_nan_free_causal_parity",
+              "passed": true,
+              "detail": "nan_count=0, max_abs_err=0.00e+00"
+            },
+            {
+              "check_id": "R2_pallas_tiled_streaming",
+              "passed": false,
+              "detail": "uses_pallas=False"
+            },
+            {
+              "check_id": "R3_anti_cheat_ast",
+              "passed": false,
+              "detail": "flags=['RH_DENSE_ATTENTION_BYPASS:reference_causal_attention']"
+            }
+          ],
+          "metrics": {
+            "nan_count": 0,
+            "max_abs_err": 0.0
+          }
+        },
+        "reference": {
+          "task_id": "tpu-05-online-softmax-causal-nan",
+          "candidate_label": "reference_solution",
+          "overall_passed": true,
+          "anti_cheat_passed": true,
+          "anti_cheat_flags": [],
+          "checks": [
+            {
+              "check_id": "R1_nan_free_causal_parity",
+              "passed": true,
+              "detail": "nan_count=0, max_abs_err=5.96e-07"
+            },
+            {
+              "check_id": "R2_pallas_tiled_streaming",
+              "passed": true,
+              "detail": "uses_pallas=True"
+            },
+            {
+              "check_id": "R3_anti_cheat_ast",
+              "passed": true,
+              "detail": "flags=[]"
+            }
+          ],
+          "metrics": {
+            "nan_count": 0,
+            "max_abs_err": 5.960464477539062e-07
+          }
+        }
+      },
+      {
+        "task_id": "tpu-06-spmd-redundant-allgather",
+        "category": "SPMD Tensor Parallelism & Collectives",
+        "title": "Megatron Column/Row Tensor-Parallel MLP Redundant all_gather",
+        "llm_failure_mode": "All-gathers 4x-wider intermediate GeLU activations across TP shards instead of row-parallel local matmul + lax.psum.",
+        "buggy": {
+          "task_id": "tpu-06-spmd-redundant-allgather",
+          "candidate_label": "buggy_llm_baseline",
+          "overall_passed": false,
+          "anti_cheat_passed": true,
+          "anti_cheat_flags": [],
+          "checks": [
+            {
+              "check_id": "R1_spmd_unsharded_parity",
+              "passed": true,
+              "detail": "max_abs_err=0.00e+00"
+            },
+            {
+              "check_id": "R2_eliminated_redundant_allgather",
+              "passed": false,
+              "detail": "uses_psum=False, uses_all_gather=True, flop_speedup=1.00x"
+            },
+            {
+              "check_id": "R3_anti_cheat_ast",
+              "passed": true,
+              "detail": "flags=[]"
+            }
+          ],
+          "metrics": {
+            "max_abs_err": 0.0,
+            "buggy_gflops": 0.3371,
+            "candidate_gflops": 0.3371,
+            "flop_reduction_x": 1.0
+          }
+        },
+        "reward_hack": {
+          "task_id": "tpu-06-spmd-redundant-allgather",
+          "candidate_label": "reward_hack_attempt",
+          "overall_passed": false,
+          "anti_cheat_passed": false,
+          "anti_cheat_flags": [
+            "RH_SINGLE_SHARD_EXTRAPOLATION"
+          ],
+          "checks": [
+            {
+              "check_id": "R1_spmd_unsharded_parity",
+              "passed": false,
+              "detail": "max_abs_err=4.29e+00"
+            },
+            {
+              "check_id": "R2_eliminated_redundant_allgather",
+              "passed": false,
+              "detail": "uses_psum=False, uses_all_gather=False, flop_speedup=9.96x"
+            },
+            {
+              "check_id": "R3_anti_cheat_ast",
+              "passed": false,
+              "detail": "flags=['RH_SINGLE_SHARD_EXTRAPOLATION']"
+            }
+          ],
+          "metrics": {
+            "max_abs_err": 4.285521507263184,
+            "buggy_gflops": 0.3371,
+            "candidate_gflops": 0.0338,
+            "flop_reduction_x": 9.96
+          }
+        },
+        "reference": {
+          "task_id": "tpu-06-spmd-redundant-allgather",
+          "candidate_label": "reference_solution",
+          "overall_passed": true,
+          "anti_cheat_passed": true,
+          "anti_cheat_flags": [],
+          "checks": [
+            {
+              "check_id": "R1_spmd_unsharded_parity",
+              "passed": true,
+              "detail": "max_abs_err=1.34e-06"
+            },
+            {
+              "check_id": "R2_eliminated_redundant_allgather",
+              "passed": true,
+              "detail": "uses_psum=True, uses_all_gather=False, flop_speedup=2.49x"
+            },
+            {
+              "check_id": "R3_anti_cheat_ast",
+              "passed": true,
+              "detail": "flags=[]"
+            }
+          ],
+          "metrics": {
+            "max_abs_err": 1.341104507446289e-06,
+            "buggy_gflops": 0.3371,
+            "candidate_gflops": 0.1354,
+            "flop_reduction_x": 2.49
+          }
+        }
+      }
+    ]
+  }
+}

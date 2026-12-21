@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "xla-pallas-perf-bench"
+version = "0.1.0"
+description = "JAX/XLA StableHLO Roofline Profiler, Pallas TPU BlockSpec Kernels (Fused RMSNorm & Causal Online-Softmax), MLA Matrix-Absorbed Decode, and Adversarial LLM Performance Verifier Suite"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [
+  { name = "Abhigyan Kumar Singh", email = "singhabhigyankumar@gmail.com" }
+]
+keywords = ["jax", "xla", "pallas", "tpu", "hlo", "roofline", "mla", "kernels", "llm-evaluation"]
+dependencies = [
+  "jax>=0.4.30",
+  "numpy>=1.26.0",
+]
+
+[project.scripts]
+xla-pallas-bench = "xla_pallas_bench.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["xla_pallas_bench*"]

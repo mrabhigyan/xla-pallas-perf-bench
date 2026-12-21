@@ -1,0 +1,31 @@
+name: JAX/XLA & Pallas Kernel Verification CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify-xla-pallas:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install JAX (CPU backend with Pallas interpret & XLA HLO lowering)
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e .
+
+      - name: Run Unit Tests (Numerical Parity, StableHLO & Adversarial Verifiers)
+        run: python -m unittest discover -s tests -v
+
+      - name: Run Full XLA/Pallas Benchmark & Rubric Suite
+        run: python -m xla_pallas_bench --out-dir artifacts
