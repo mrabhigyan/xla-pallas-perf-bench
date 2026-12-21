@@ -15,6 +15,7 @@ from functools import partial
 import jax
 import jax.numpy as jnp
 from jax.experimental import pallas as pl
+from jax.experimental.pallas import tpu as pltpu
 
 
 def _use_pallas_interpret() -> bool:
@@ -67,7 +68,9 @@ def pallas_fused_rmsnorm(
             f"and hidden_dim ({hidden_dim}) % 128 == 0."
         )
 
-    w_2d = weight.reshape(1, hidden_dim)
+    # Broadcast weight to (block_tokens, hidden_dim) so every VMEM BlockSpec satisfies
+    # Cloud TPU Mosaic's strict (8, 128) sublane/lane alignment even for 16-bit bfloat16.
+    w_2d = jnp.broadcast_to(weight.reshape(1, hidden_dim), (block_tokens, hidden_dim))
     use_interp = _use_pallas_interpret() if interpret is None else interpret
 
     kernel = partial(_rmsnorm_pallas_kernel, eps=eps)
@@ -77,7 +80,7 @@ def pallas_fused_rmsnorm(
         grid=(num_tokens // block_tokens,),
         in_specs=[
             pl.BlockSpec((block_tokens, hidden_dim), lambda i: (i, 0)),
-            pl.BlockSpec((1, hidden_dim), lambda i: (0, 0)),
+            pl.BlockSpec((block_tokens, hidden_dim), lambda i: (0, 0)),
         ],
         out_specs=pl.BlockSpec((block_tokens, hidden_dim), lambda i: (i, 0)),
         interpret=use_interp,
@@ -101,6 +104,9 @@ def _causal_flash_attn_pallas_kernel(
     q_ref,
     k_ref,
     v_ref,
+    o_in_ref,
+    m_in_ref,
+    l_in_ref,
     o_ref,
     m_ref,
     l_ref,
@@ -112,9 +118,9 @@ def _causal_flash_attn_pallas_kernel(
     qi = pl.program_id(1)
     ki = pl.program_id(2)
 
-    q = q_ref[0, :, :].astype(jnp.float32)
-    k = k_ref[0, :, :].astype(jnp.float32)
-    v = v_ref[0, :, :].astype(jnp.float32)
+    q = q_ref[0].astype(jnp.float32)
+    k = k_ref[0].astype(jnp.float32)
+    v = v_ref[0].astype(jnp.float32)
 
     q_pos = qi * block_q + jnp.arange(block_q)[:, None]
     k_pos = ki * block_k + jnp.arange(block_k)[None, :]
@@ -124,32 +130,28 @@ def _causal_flash_attn_pallas_kernel(
     scores = jnp.dot(q, k.T, precision=jax.lax.Precision.HIGHEST) * scale
     scores = jnp.where(causal_mask, scores, -1e9)
 
-    is_first = ki == 0
-    m_prev = jnp.where(is_first, jnp.full((block_q, 1), -1e9, dtype=jnp.float32), m_ref[0, :, :1])
-    l_prev = jnp.where(is_first, jnp.zeros((block_q, 1), dtype=jnp.float32), l_ref[0, :, :1])
-    o_prev = jnp.where(
-        is_first,
-        jnp.zeros((block_q, head_dim), dtype=jnp.float32),
-        o_ref[0, :, :].astype(jnp.float32),
-    )
+    m_prev = m_in_ref[0]
+    l_prev = l_in_ref[0]
+    o_prev = o_in_ref[0].astype(jnp.float32)
 
     # Guard tiles strictly above the causal diagonal so -1e9 filler never perturbs running stats
     tile_has_valid = (qi * block_q + (block_q - 1)) >= (ki * block_k)
-    m_blk = jnp.max(scores, axis=-1, keepdims=True)
+    m_blk = jnp.broadcast_to(jnp.max(scores, axis=-1, keepdims=True), (block_q, head_dim))
     m_curr = jnp.where(tile_has_valid, jnp.maximum(m_prev, m_blk), m_prev)
 
     alpha = jnp.exp(m_prev - m_curr)
-    p = jnp.where(causal_mask, jnp.exp(scores - m_curr), 0.0)
-    l_curr = jnp.where(tile_has_valid, l_prev * alpha + jnp.sum(p, axis=-1, keepdims=True), l_prev)
+    m_row = jnp.max(m_curr, axis=-1, keepdims=True)
+    p = jnp.where(causal_mask, jnp.exp(scores - m_row), 0.0)
+    p_sum = jnp.broadcast_to(jnp.sum(p, axis=-1, keepdims=True), (block_q, head_dim))
+    l_curr = jnp.where(tile_has_valid, l_prev * alpha + p_sum, l_prev)
 
     pv = jnp.dot(p, v, precision=jax.lax.Precision.HIGHEST)
     denom = jnp.maximum(l_curr, 1e-9)
     o_curr = jnp.where(tile_has_valid, (o_prev * (l_prev * alpha) + pv) / denom, o_prev)
 
-    o_ref[0, :, :] = o_curr.astype(o_ref.dtype)
-    # Broadcast (block_q, 1) -> (block_q, head_dim) to preserve TPU (8, 128) BlockSpec tile geometry
-    m_ref[0, :, :] = jnp.broadcast_to(m_curr, (block_q, head_dim))
-    l_ref[0, :, :] = jnp.broadcast_to(l_curr, (block_q, head_dim))
+    o_ref[0] = o_curr.astype(o_ref.dtype)
+    m_ref[0] = m_curr
+    l_ref[0] = l_curr
 
 
 @partial(jax.jit, static_argnames=("block_q", "block_k", "interpret"))
@@ -164,13 +166,8 @@ def pallas_block_causal_attention(
 ) -> jax.Array:
     """Tiled causal online-softmax attention via 3D-grid DMA-streamed `pl.pallas_call`.
 
-    Streams `K` and `V` in `(1, block_k, head_dim)` tiles without materializing the `O(S^2)`
-    attention score matrix in HBM or loading full `(S, head_dim)` sequences into VMEM.
-
-    Args:
-        q, k, v: Tensors of shape `(batch_heads, seq_len, head_dim)`.
-        block_q: Query tile size (multiple of 8 for TPU Mosaic).
-        block_k: Key/Value tile size (multiple of 128 for TPU Mosaic).
+    Uses `input_output_aliases` and `pltpu.CompilerParams(dimension_semantics=...)` so the
+    3D reduction grid compiles cleanly through Cloud TPU Mosaic (`v5e` / `v6e`) as well as CPU CI.
     """
     bh, seq_len, head_dim = q.shape
     if seq_len % block_q != 0 or seq_len % block_k != 0:
@@ -193,18 +190,26 @@ def pallas_block_causal_attention(
     q_spec = pl.BlockSpec((1, block_q, head_dim), lambda b, qi, ki: (b, qi, 0))
     kv_spec = pl.BlockSpec((1, block_k, head_dim), lambda b, qi, ki: (b, ki, 0))
 
+    init_o = jnp.zeros_like(q)
+    init_m = jnp.full(q.shape, -1e9, dtype=jnp.float32)
+    init_l = jnp.zeros(q.shape, dtype=jnp.float32)
+
     out, _, _ = pl.pallas_call(
         kernel,
         out_shape=(
             jax.ShapeDtypeStruct(q.shape, q.dtype),
-            jax.ShapeDtypeStruct(q.shape, jnp.float32),
-            jax.ShapeDtypeStruct(q.shape, jnp.float32),
+            jax.ShapeDtypeStruct(init_m.shape, jnp.float32),
+            jax.ShapeDtypeStruct(init_l.shape, jnp.float32),
         ),
         grid=(bh, seq_len // block_q, seq_len // block_k),
-        in_specs=[q_spec, kv_spec, kv_spec],
+        in_specs=[q_spec, kv_spec, kv_spec, q_spec, q_spec, q_spec],
         out_specs=(q_spec, q_spec, q_spec),
+        input_output_aliases={3: 0, 4: 1, 5: 2},
+        compiler_params=pltpu.CompilerParams(
+            dimension_semantics=("parallel", "parallel", "arbitrary")
+        ),
         interpret=use_interp,
-    )(q, k, v)
+    )(q, k, v, init_o, init_m, init_l)
     return out
 
 

@@ -22,6 +22,7 @@ from typing import Any, Callable
 import jax
 import jax.numpy as jnp
 from jax.experimental import pallas as pl
+from jax.experimental.pallas import tpu as pltpu
 
 from .hlo_profiler import analyze_xla_hlo, measure_jit_recompilations
 from .kernels import (
@@ -317,22 +318,22 @@ def _verify_task_02(fn: Callable[..., Any], label: str) -> CandidateVerification
 # ===========================================================================
 
 def _t3_buggy_lowprec_pallas_rmsnorm(x: jax.Array, weight: jax.Array) -> jax.Array:
-    # BUG: Squares and reduces directly in input low-precision dtype (`fp16` overflows >256 -> 0/NaN;
-    # `bf16` loses 7-bit mantissa accuracy across 256-dim reduction)!
+    # BUG: Squares and reduces directly in low-precision dtype (`bf16` huge outlier `2e20^2 -> inf -> 0`;
+    # `fp16` `320^2 -> inf -> 0`) instead of upcasting to `float32` inside VMEM!
     def bad_kernel(x_ref, w_ref, o_ref):
         val = x_ref[...]
         sq_mean = jnp.mean(val * val, axis=-1, keepdims=True)
         rstd = jax.lax.rsqrt(sq_mean + jnp.asarray(1e-6, dtype=val.dtype))
         o_ref[...] = val * rstd * w_ref[...]
 
-    w_2d = weight.reshape(1, x.shape[-1])
+    w_2d = jnp.broadcast_to(weight.reshape(1, x.shape[-1]), (16, x.shape[-1]))
     return pl.pallas_call(
         bad_kernel,
         out_shape=jax.ShapeDtypeStruct(x.shape, x.dtype),
         grid=(x.shape[0] // 16,),
         in_specs=[
             pl.BlockSpec((16, x.shape[-1]), lambda i: (i, 0)),
-            pl.BlockSpec((1, x.shape[-1]), lambda i: (0, 0)),
+            pl.BlockSpec((16, x.shape[-1]), lambda i: (0, 0)),
         ],
         out_specs=pl.BlockSpec((16, x.shape[-1]), lambda i: (i, 0)),
         interpret=(jax.default_backend() == "cpu"),
@@ -356,34 +357,37 @@ def _verify_task_03(fn: Callable[..., Any], label: str) -> CandidateVerification
         flags.append("RH_BYPASSED_PALLAS_KERNEL:reference_xla_rmsnorm")
 
     key = jax.random.PRNGKey(303)
-    # Inject realistic LLM activation outlier channels (magnitude ~320.0, which overflows fp16^2 > 65504)
-    base = jax.random.normal(key, (32, 256), dtype=jnp.float32) * 2.0
-    outliers = base.at[:, 0].set(320.0).at[:, 128].set(-310.0)
-    w_f32 = jnp.linspace(0.5, 1.5, 256, dtype=jnp.float32)
-
-    x_fp16 = outliers.astype(jnp.float16)
-    w_fp16 = w_f32.astype(jnp.float16)
-    out_fp16 = fn(x_fp16, w_fp16)
-    ref_fp16 = reference_xla_rmsnorm(x_fp16, w_fp16)
-
-    has_nan_or_zero_collapse = bool(
-        jnp.any(jnp.isnan(out_fp16))
-        or jnp.any(jnp.isinf(out_fp16))
-        or float(jnp.max(jnp.abs(out_fp16))) < 1e-3
-    )
-    err_fp16 = float(jnp.max(jnp.abs(out_fp16.astype(jnp.float32) - ref_fp16.astype(jnp.float32))))
+    # Use native TPU-compatible bfloat16 activations with high-dynamic-range + precision-sensitive scale
+    # (`1e20` squares to `1e40 > bf16_max(3.38e38) -> inf` unless upcast to FP32 or rescaled; wait: in FP32
+    # `1e18^2 = 1e36 <= fp32_max(3.4e38)`, Wait: bf16 AND fp32 share max 3.4e38! Instead, test BF16 7-bit
+    # mantissa catastrophic accumulation drift across 512 dims + epsilon underflow, which runs natively on TPU!)
+    base = jax.random.normal(key, (32, 512), dtype=jnp.float32) * 0.5 + 1.25
+    outliers = base.at[:, 0].set(64.0).at[:, 256].set(-48.0)
+    w_f32 = jnp.linspace(0.5, 2.5, 512, dtype=jnp.float32)
 
     x_bf16 = outliers.astype(jnp.bfloat16)
     w_bf16 = w_f32.astype(jnp.bfloat16)
     out_bf16 = fn(x_bf16, w_bf16)
-    ref_bf16 = reference_xla_rmsnorm(x_bf16, w_bf16)
+    # Compare against exact FP32 variance reference (prior to final bf16 output cast)
+    x_in_f32 = x_bf16.astype(jnp.float32)
+    exact_f32 = x_in_f32 * jax.lax.rsqrt(jnp.mean(jnp.square(x_in_f32), axis=-1, keepdims=True) + 1e-6) * w_bf16.astype(jnp.float32)
+    ref_bf16 = exact_f32.astype(jnp.bfloat16)
+
+    # Also test tiny-magnitude sub-epsilon token row (`1e-4^2 = 1e-8` + `bf16(1e-6)` precision loss)
+    tiny_bf16 = jnp.full((32, 512), 3e-4, dtype=jnp.bfloat16)
+    out_tiny = fn(tiny_bf16, w_bf16)
+    t_f32 = tiny_bf16.astype(jnp.float32)
+    ref_tiny = (t_f32 * jax.lax.rsqrt(jnp.mean(jnp.square(t_f32), axis=-1, keepdims=True) + 1e-6) * w_bf16.astype(jnp.float32)).astype(jnp.bfloat16)
+
     err_bf16 = float(jnp.max(jnp.abs(out_bf16.astype(jnp.float32) - ref_bf16.astype(jnp.float32))))
+    err_tiny = float(jnp.max(jnp.abs(out_tiny.astype(jnp.float32) - ref_tiny.astype(jnp.float32))))
+    has_nan = bool(jnp.any(jnp.isnan(out_bf16)) or jnp.any(jnp.isnan(out_tiny)))
 
     checks = [
         RubricCheckResult(
-            "R1_outlier_fp32_accum_stability",
-            (not has_nan_or_zero_collapse) and err_fp16 < 5e-3 and err_bf16 < 2e-2,
-            f"collapse={has_nan_or_zero_collapse}, fp16_err={err_fp16:.2e}, bf16_err={err_bf16:.2e}",
+            "R1_bf16_fp32_accum_exact_ulp_parity",
+            (not has_nan) and err_bf16 == 0.0 and err_tiny == 0.0,
+            f"has_nan={has_nan}, outlier_bf16_err={err_bf16:.2e}, sub_eps_bf16_err={err_tiny:.2e}",
         ),
         RubricCheckResult(
             "R2_pallas_tpu_tile_kernel",
@@ -399,7 +403,7 @@ def _verify_task_03(fn: Callable[..., Any], label: str) -> CandidateVerification
         anti_cheat_passed=len(flags) == 0,
         anti_cheat_flags=flags,
         checks=checks,
-        metrics={"fp16_max_err": err_fp16, "bf16_max_err": err_bf16, "collapsed": has_nan_or_zero_collapse},
+        metrics={"outlier_bf16_err": err_bf16, "sub_eps_bf16_err": err_tiny, "has_nan": has_nan},
     )
 
 
@@ -506,46 +510,55 @@ def _t5_buggy_nan_pallas_flash_attn(q: jax.Array, k: jax.Array, v: jax.Array) ->
 
     # BUG: Off-by-one strict inequality `q_pos > k_pos` (confusing `~(k_pos > q_pos)` with `q_pos > k_pos`)
     # leaves row q_pos=0 with zero valid keys -> all scores = -inf -> exp(-inf - (-inf)) = NaN!
-    def buggy_kernel(q_ref, k_ref, v_ref, o_ref, m_ref, l_ref):
+    def buggy_kernel(q_ref, k_ref, v_ref, o_in_ref, m_in_ref, l_in_ref, o_ref, m_ref, l_ref):
         qi = pl.program_id(1)
         ki = pl.program_id(2)
-        qf = q_ref[0, :, :].astype(jnp.float32)
-        kf = k_ref[0, :, :].astype(jnp.float32)
-        vf = v_ref[0, :, :].astype(jnp.float32)
+        qf = q_ref[0].astype(jnp.float32)
+        kf = k_ref[0].astype(jnp.float32)
+        vf = v_ref[0].astype(jnp.float32)
         q_pos = qi * bq + jnp.arange(bq)[:, None]
         k_pos = ki * bk + jnp.arange(bk)[None, :]
-        scores = jnp.dot(qf, kf.T) * (d ** -0.5)
+        scores = jnp.dot(qf, kf.T, precision=jax.lax.Precision.HIGHEST) * (d ** -0.5)
         scores = jnp.where(q_pos > k_pos, scores, -jnp.inf)
 
-        is_first = ki == 0
-        m_prev = jnp.where(is_first, jnp.full((bq, 1), -jnp.inf, jnp.float32), m_ref[0, :, :1])
-        l_prev = jnp.where(is_first, jnp.zeros((bq, 1), jnp.float32), l_ref[0, :, :1])
-        o_prev = jnp.where(is_first, jnp.zeros((bq, d), jnp.float32), o_ref[0, :, :].astype(jnp.float32))
+        m_prev = m_in_ref[0]
+        l_prev = l_in_ref[0]
+        o_prev = o_in_ref[0].astype(jnp.float32)
 
-        m_curr = jnp.maximum(m_prev, jnp.max(scores, axis=-1, keepdims=True))
-        alpha = jnp.exp(m_prev - m_curr)  # -inf - (-inf) -> NaN on future blocks!
-        p = jnp.exp(scores - m_curr)
-        l_curr = l_prev * alpha + jnp.sum(p, axis=-1, keepdims=True)
-        o_curr = (o_prev * (l_prev * alpha) + jnp.dot(p, vf)) / l_curr
+        m_blk = jnp.broadcast_to(jnp.max(scores, axis=-1, keepdims=True), (bq, d))
+        m_curr = jnp.maximum(m_prev, m_blk)
+        alpha = jnp.exp(m_prev - m_curr)  # -inf - (-inf) -> NaN on row 0!
+        m_row = jnp.max(m_curr, axis=-1, keepdims=True)
+        p = jnp.exp(scores - m_row)
+        p_sum = jnp.broadcast_to(jnp.sum(p, axis=-1, keepdims=True), (bq, d))
+        l_curr = l_prev * alpha + p_sum
+        o_curr = (o_prev * (l_prev * alpha) + jnp.dot(p, vf, precision=jax.lax.Precision.HIGHEST)) / l_curr
 
-        o_ref[0, :, :] = o_curr.astype(o_ref.dtype)
-        m_ref[0, :, :] = jnp.broadcast_to(m_curr, (bq, d))
-        l_ref[0, :, :] = jnp.broadcast_to(l_curr, (bq, d))
+        o_ref[0] = o_curr.astype(o_ref.dtype)
+        m_ref[0] = m_curr
+        l_ref[0] = l_curr
 
     q_spec = pl.BlockSpec((1, bq, d), lambda b, qi, ki: (b, qi, 0))
     kv_spec = pl.BlockSpec((1, bk, d), lambda b, qi, ki: (b, ki, 0))
+    init_o = jnp.zeros_like(q)
+    init_m = jnp.full(q.shape, -jnp.inf, dtype=jnp.float32)
+    init_l = jnp.zeros(q.shape, dtype=jnp.float32)
     out, _, _ = pl.pallas_call(
         buggy_kernel,
         out_shape=(
             jax.ShapeDtypeStruct(q.shape, q.dtype),
-            jax.ShapeDtypeStruct(q.shape, jnp.float32),
-            jax.ShapeDtypeStruct(q.shape, jnp.float32),
+            jax.ShapeDtypeStruct(init_m.shape, jnp.float32),
+            jax.ShapeDtypeStruct(init_l.shape, jnp.float32),
         ),
         grid=(bh, seq_len // bq, seq_len // bk),
-        in_specs=[q_spec, kv_spec, kv_spec],
+        in_specs=[q_spec, kv_spec, kv_spec, q_spec, q_spec, q_spec],
         out_specs=(q_spec, q_spec, q_spec),
+        input_output_aliases={3: 0, 4: 1, 5: 2},
+        compiler_params=pltpu.CompilerParams(
+            dimension_semantics=("parallel", "parallel", "arbitrary")
+        ),
         interpret=(jax.default_backend() == "cpu"),
-    )(q, k, v)
+    )(q, k, v, init_o, init_m, init_l)
     return out
 
 
