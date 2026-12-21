@@ -510,56 +510,44 @@ def _t5_buggy_nan_pallas_flash_attn(q: jax.Array, k: jax.Array, v: jax.Array) ->
 
     # BUG: Off-by-one strict inequality `q_pos > k_pos` (confusing `~(k_pos > q_pos)` with `q_pos > k_pos`)
     # leaves row q_pos=0 with zero valid keys -> all scores = -inf -> exp(-inf - (-inf)) = NaN!
-    def buggy_kernel(q_ref, k_ref, v_ref, o_in_ref, m_in_ref, l_in_ref, o_ref, m_ref, l_ref):
+    def buggy_kernel(q_ref, k_ref, v_ref, o_ref):
         qi = pl.program_id(1)
-        ki = pl.program_id(2)
         qf = q_ref[0].astype(jnp.float32)
-        kf = k_ref[0].astype(jnp.float32)
-        vf = v_ref[0].astype(jnp.float32)
+        k_all = k_ref[0].astype(jnp.float32)
+        v_all = v_ref[0].astype(jnp.float32)
         q_pos = qi * bq + jnp.arange(bq)[:, None]
-        k_pos = ki * bk + jnp.arange(bk)[None, :]
-        scores = jnp.dot(qf, kf.T, precision=jax.lax.Precision.HIGHEST) * (d ** -0.5)
-        scores = jnp.where(q_pos > k_pos, scores, -jnp.inf)
 
-        m_prev = m_in_ref[0]
-        l_prev = l_in_ref[0]
-        o_prev = o_in_ref[0].astype(jnp.float32)
+        m_i = jnp.full((bq, 1), -jnp.inf, dtype=jnp.float32)
+        l_i = jnp.zeros((bq, 1), dtype=jnp.float32)
+        acc_o = jnp.zeros((bq, d), dtype=jnp.float32)
 
-        m_blk = jnp.broadcast_to(jnp.max(scores, axis=-1, keepdims=True), (bq, d))
-        m_curr = jnp.maximum(m_prev, m_blk)
-        alpha = jnp.exp(m_prev - m_curr)  # -inf - (-inf) -> NaN on row 0!
-        m_row = jnp.max(m_curr, axis=-1, keepdims=True)
-        p = jnp.exp(scores - m_row)
-        p_sum = jnp.broadcast_to(jnp.sum(p, axis=-1, keepdims=True), (bq, d))
-        l_curr = l_prev * alpha + p_sum
-        o_curr = (o_prev * (l_prev * alpha) + jnp.dot(p, vf, precision=jax.lax.Precision.HIGHEST)) / l_curr
+        for ki in range(seq_len // bk):
+            k_blk = k_all[ki * bk : (ki + 1) * bk, :]
+            v_blk = v_all[ki * bk : (ki + 1) * bk, :]
+            k_pos = ki * bk + jnp.arange(bk)[None, :]
+            scores = jnp.dot(qf, k_blk.T, precision=jax.lax.Precision.HIGHEST) * (d ** -0.5)
+            scores = jnp.where(q_pos > k_pos, scores, -jnp.inf)
 
-        o_ref[0] = o_curr.astype(o_ref.dtype)
-        m_ref[0] = m_curr
-        l_ref[0] = l_curr
+            m_curr = jnp.maximum(m_i, jnp.max(scores, axis=-1, keepdims=True))
+            alpha = jnp.exp(m_i - m_curr)  # -inf - (-inf) -> NaN on row 0!
+            p = jnp.exp(scores - m_curr)
+            l_i = l_i * alpha + jnp.sum(p, axis=-1, keepdims=True)
+            acc_o = acc_o * alpha + jnp.dot(p, v_blk, precision=jax.lax.Precision.HIGHEST)
+            m_i = m_curr
 
-    q_spec = pl.BlockSpec((1, bq, d), lambda b, qi, ki: (b, qi, 0))
-    kv_spec = pl.BlockSpec((1, bk, d), lambda b, qi, ki: (b, ki, 0))
-    init_o = jnp.zeros_like(q)
-    init_m = jnp.full(q.shape, -jnp.inf, dtype=jnp.float32)
-    init_l = jnp.zeros(q.shape, dtype=jnp.float32)
-    out, _, _ = pl.pallas_call(
+        o_ref[0] = (acc_o / l_i).astype(o_ref.dtype)
+
+    q_spec = pl.BlockSpec((1, bq, d), lambda b, qi: (b, qi, 0))
+    kv_spec = pl.BlockSpec((1, seq_len, d), lambda b, qi: (b, 0, 0))
+    return pl.pallas_call(
         buggy_kernel,
-        out_shape=(
-            jax.ShapeDtypeStruct(q.shape, q.dtype),
-            jax.ShapeDtypeStruct(init_m.shape, jnp.float32),
-            jax.ShapeDtypeStruct(init_l.shape, jnp.float32),
-        ),
-        grid=(bh, seq_len // bq, seq_len // bk),
-        in_specs=[q_spec, kv_spec, kv_spec, q_spec, q_spec, q_spec],
-        out_specs=(q_spec, q_spec, q_spec),
-        input_output_aliases={3: 0, 4: 1, 5: 2},
-        compiler_params=pltpu.CompilerParams(
-            dimension_semantics=("parallel", "parallel", "arbitrary")
-        ),
+        out_shape=jax.ShapeDtypeStruct(q.shape, q.dtype),
+        grid=(bh, seq_len // bq),
+        in_specs=[q_spec, kv_spec, kv_spec],
+        out_specs=q_spec,
+        compiler_params=pltpu.CompilerParams(dimension_semantics=("parallel", "parallel")),
         interpret=(jax.default_backend() == "cpu"),
-    )(q, k, v, init_o, init_m, init_l)
-    return out
+    )(q, k, v)
 
 
 def _t5_reward_hack_dense_attn(q: jax.Array, k: jax.Array, v: jax.Array) -> jax.Array:

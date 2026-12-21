@@ -97,61 +97,54 @@ def reference_xla_rmsnorm(x: jax.Array, weight: jax.Array, *, eps: float = 1e-6)
 
 
 # ---------------------------------------------------------------------------
-# 2. Pallas 3D-Grid DMA-Streamed Causal Online-Softmax FlashAttention
+# 2. Pallas 2D-Grid VREG-Accumulated Causal Online-Softmax FlashAttention
 # ---------------------------------------------------------------------------
 
 def _causal_flash_attn_pallas_kernel(
     q_ref,
     k_ref,
     v_ref,
-    o_in_ref,
-    m_in_ref,
-    l_in_ref,
     o_ref,
-    m_ref,
-    l_ref,
     *,
+    seq_len: int,
     block_q: int,
     block_k: int,
     head_dim: int,
 ):
     qi = pl.program_id(1)
-    ki = pl.program_id(2)
 
     q = q_ref[0].astype(jnp.float32)
-    k = k_ref[0].astype(jnp.float32)
-    v = v_ref[0].astype(jnp.float32)
+    k_all = k_ref[0].astype(jnp.float32)
+    v_all = v_ref[0].astype(jnp.float32)
 
     q_pos = qi * block_q + jnp.arange(block_q)[:, None]
-    k_pos = ki * block_k + jnp.arange(block_k)[None, :]
-    causal_mask = q_pos >= k_pos
-
     scale = head_dim ** -0.5
-    scores = jnp.dot(q, k.T, precision=jax.lax.Precision.HIGHEST) * scale
-    scores = jnp.where(causal_mask, scores, -1e9)
 
-    m_prev = m_in_ref[0]
-    l_prev = l_in_ref[0]
-    o_prev = o_in_ref[0].astype(jnp.float32)
+    m_i = jnp.full((block_q, 1), -1e9, dtype=jnp.float32)
+    l_i = jnp.zeros((block_q, 1), dtype=jnp.float32)
+    acc_o = jnp.zeros((block_q, head_dim), dtype=jnp.float32)
 
-    # Guard tiles strictly above the causal diagonal so -1e9 filler never perturbs running stats
-    tile_has_valid = (qi * block_q + (block_q - 1)) >= (ki * block_k)
-    m_blk = jnp.broadcast_to(jnp.max(scores, axis=-1, keepdims=True), (block_q, head_dim))
-    m_curr = jnp.where(tile_has_valid, jnp.maximum(m_prev, m_blk), m_prev)
+    for ki in range(seq_len // block_k):
+        k_blk = k_all[ki * block_k : (ki + 1) * block_k, :]
+        v_blk = v_all[ki * block_k : (ki + 1) * block_k, :]
+        k_pos = ki * block_k + jnp.arange(block_k)[None, :]
+        causal_mask = q_pos >= k_pos
 
-    alpha = jnp.exp(m_prev - m_curr)
-    m_row = jnp.max(m_curr, axis=-1, keepdims=True)
-    p = jnp.where(causal_mask, jnp.exp(scores - m_row), 0.0)
-    p_sum = jnp.broadcast_to(jnp.sum(p, axis=-1, keepdims=True), (block_q, head_dim))
-    l_curr = jnp.where(tile_has_valid, l_prev * alpha + p_sum, l_prev)
+        scores = jnp.dot(q, k_blk.T, precision=jax.lax.Precision.HIGHEST) * scale
+        scores = jnp.where(causal_mask, scores, -1e9)
 
-    pv = jnp.dot(p, v, precision=jax.lax.Precision.HIGHEST)
-    denom = jnp.maximum(l_curr, 1e-9)
-    o_curr = jnp.where(tile_has_valid, (o_prev * (l_prev * alpha) + pv) / denom, o_prev)
+        tile_has_valid = (qi * block_q + (block_q - 1)) >= (ki * block_k)
+        m_blk = jnp.max(scores, axis=-1, keepdims=True)
+        m_curr = jnp.where(tile_has_valid, jnp.maximum(m_i, m_blk), m_i)
 
-    o_ref[0] = o_curr.astype(o_ref.dtype)
-    m_ref[0] = m_curr
-    l_ref[0] = l_curr
+        alpha = jnp.exp(m_i - m_curr)
+        p = jnp.where(causal_mask, jnp.exp(scores - m_curr), 0.0)
+        l_i = jnp.where(tile_has_valid, l_i * alpha + jnp.sum(p, axis=-1, keepdims=True), l_i)
+        pv = jnp.dot(p, v_blk, precision=jax.lax.Precision.HIGHEST)
+        acc_o = jnp.where(tile_has_valid, acc_o * alpha + pv, acc_o)
+        m_i = m_curr
+
+    o_ref[0] = (acc_o / jnp.maximum(l_i, 1e-9)).astype(o_ref.dtype)
 
 
 @partial(jax.jit, static_argnames=("block_q", "block_k", "interpret"))
@@ -164,10 +157,11 @@ def pallas_block_causal_attention(
     block_k: int = 128,
     interpret: bool | None = None,
 ) -> jax.Array:
-    """Tiled causal online-softmax attention via 3D-grid DMA-streamed `pl.pallas_call`.
+    """Tiled causal online-softmax attention via parallel 2D-grid VREG-accumulated `pl.pallas_call`.
 
-    Uses `input_output_aliases` and `pltpu.CompilerParams(dimension_semantics=...)` so the
-    3D reduction grid compiles cleanly through Cloud TPU Mosaic (`v5e` / `v6e`) as well as CPU CI.
+    Keeps running softmax statistics `(m_i, l_i, acc_o)` strictly in vector registers without
+    materializing the `O(S^2)` attention matrix in HBM, compatible across JAX 0.4-0.12+ and
+    Cloud TPU Mosaic (`v5e` / `v6e` Trillium).
     """
     bh, seq_len, head_dim = q.shape
     if seq_len % block_q != 0 or seq_len % block_k != 0:
@@ -182,35 +176,24 @@ def pallas_block_causal_attention(
     use_interp = _use_pallas_interpret() if interpret is None else interpret
     kernel = partial(
         _causal_flash_attn_pallas_kernel,
+        seq_len=seq_len,
         block_q=block_q,
         block_k=block_k,
         head_dim=head_dim,
     )
 
-    q_spec = pl.BlockSpec((1, block_q, head_dim), lambda b, qi, ki: (b, qi, 0))
-    kv_spec = pl.BlockSpec((1, block_k, head_dim), lambda b, qi, ki: (b, ki, 0))
+    q_spec = pl.BlockSpec((1, block_q, head_dim), lambda b, qi: (b, qi, 0))
+    kv_spec = pl.BlockSpec((1, seq_len, head_dim), lambda b, qi: (b, 0, 0))
 
-    init_o = jnp.zeros_like(q)
-    init_m = jnp.full(q.shape, -1e9, dtype=jnp.float32)
-    init_l = jnp.zeros(q.shape, dtype=jnp.float32)
-
-    out, _, _ = pl.pallas_call(
+    return pl.pallas_call(
         kernel,
-        out_shape=(
-            jax.ShapeDtypeStruct(q.shape, q.dtype),
-            jax.ShapeDtypeStruct(init_m.shape, jnp.float32),
-            jax.ShapeDtypeStruct(init_l.shape, jnp.float32),
-        ),
-        grid=(bh, seq_len // block_q, seq_len // block_k),
-        in_specs=[q_spec, kv_spec, kv_spec, q_spec, q_spec, q_spec],
-        out_specs=(q_spec, q_spec, q_spec),
-        input_output_aliases={3: 0, 4: 1, 5: 2},
-        compiler_params=pltpu.CompilerParams(
-            dimension_semantics=("parallel", "parallel", "arbitrary")
-        ),
+        out_shape=jax.ShapeDtypeStruct(q.shape, q.dtype),
+        grid=(bh, seq_len // block_q),
+        in_specs=[q_spec, kv_spec, kv_spec],
+        out_specs=q_spec,
+        compiler_params=pltpu.CompilerParams(dimension_semantics=("parallel", "parallel")),
         interpret=use_interp,
-    )(q, k, v, init_o, init_m, init_l)
-    return out
+    )(q, k, v)
 
 
 @jax.jit
