@@ -1,9 +1,12 @@
 # `xla-pallas-perf-bench`
 
+[![Author: Abhigyan Kumar Singh](https://img.shields.io/badge/Author-Abhigyan_Kumar_Singh-0f172a.svg?style=flat-square)](https://mrabhigyan.github.io)
 [![Open In Colab (Cloud TPU v5e)](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/mrabhigyan/xla-pallas-perf-bench/blob/main/notebooks/Colab_TPU_v5e_Benchmark.ipynb)
-[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
-[![JAX / XLA / Pallas](https://img.shields.io/badge/JAX-XLA%20%7C%20Pallas%20TPU-orange.svg)](https://jax.readthedocs.io/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg?style=flat-square)](https://www.python.org/)
+[![JAX / XLA / Pallas](https://img.shields.io/badge/JAX-XLA%20%7C%20Pallas%20TPU-orange.svg?style=flat-square)](https://jax.readthedocs.io/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg?style=flat-square)](LICENSE)
+
+> **Created by [Abhigyan Kumar Singh](https://mrabhigyan.github.io)** ([@mrabhigyan](https://github.com/mrabhigyan)) — Founder @ **[Indratos](https://indratos.com)** · Cloud TPU / JAX / XLA & LLM Systems Engineer (`singhabhigyankumar@gmail.com`)
 
 **JAX/XLA StableHLO Roofline Analyzer, TPU-Aligned `Pallas` `BlockSpec` Kernels, DeepSeek-V2 MLA Matrix-Absorbed Serving, and Adversarial LLM Performance Verifier Suite.**
 
